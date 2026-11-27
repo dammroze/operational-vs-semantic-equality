@@ -2,6 +2,8 @@
 
 ## A Machine-Checked Separation of Completion and Finite Attainment in the Gregory-Leibniz Construction of Pi
 
+> **Public erratum — 26 November 2026 (V1.5.3):** The Gregory–Leibniz partial-sum definition in the subsection *Classical π and its limit are granted* is corrected from an upper summation index of `n-1` to `n`, consistently with the nonempty-stage convention and existing recurrence. See [ERRATA_V1_5_3.md](ERRATA_V1_5_3.md) and the [corrected LaTeX source](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_ERRATUM_CORRECTED.tex). The archived PDF and original LaTeX remain unchanged; read the PDF together with the erratum.
+
 ## Publication and DOI
 
 **Zenodo record:** https://zenodo.org/records/22054459  
