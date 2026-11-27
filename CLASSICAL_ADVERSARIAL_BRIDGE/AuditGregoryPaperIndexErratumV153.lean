@@ -1,0 +1,6 @@
+import GregoryPaperIndexErratumV153
+
+#print axioms PiQuasiClassicalBridge.paper_gregory_q_inclusive_sum
+#print axioms PiQuasiClassicalBridge.paper_gregory_q_stage_recursion
+#print axioms PiQuasiClassicalBridge.paper_gregory_q_explicit_recursion
+#print axioms PiQuasiClassicalBridge.paper_gregory_circumference_stage_recursion

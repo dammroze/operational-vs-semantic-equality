@@ -208,9 +208,16 @@ The original [AuditClassicalEuclideanGregoryStageBridge.lean](https://github.com
 
 These commands belong to the classical Mathlib comparison layer. Run the complete original audit module in its original Lean/Mathlib environment with its transitive imports available; these documentation excerpts are not standalone compilation units. No new kernel execution or new axiom-audit result is claimed by this erratum update.
 
+### 3.5. Supplementary Lean module with explicit corrected paper indices
+
+- [GregoryPaperIndexErratumV153.lean](CLASSICAL_ADVERSARIAL_BRIDGE/GregoryPaperIndexErratumV153.lean) defines the paper stage using `gregoryPartialQ (n + 1)` and states the inclusive finite sum and the exact recurrence in the paper convention. It also transports the existing circumference recurrence to the same convention.
+- [AuditGregoryPaperIndexErratumV153.lean](CLASSICAL_ADVERSARIAL_BRIDGE/AuditGregoryPaperIndexErratumV153.lean) contains four axiom queries for the supplementary declarations.
+
+The adapter reuses the existing public V1.5.3 proofs; the original term-count definitions and proofs are unchanged. The supplementary source and audit commands are supplied for reproducibility. They have been reviewed against the original declarations but have not yet been compiled or executed. The original machine-checked results are not contingent on this supplementary adapter. No new kernel validation is claimed.
+
 ## 4. Scope and provenance
 
-This is a correction of the mathematical notation in the public V1.5.3 manuscript, not a change to the Gregory–Leibniz series or to its classical limit. No Lean source or theorem statement has been changed by this erratum. No new kernel run is claimed here.
+This is a correction of the mathematical notation in the public V1.5.3 manuscript, not a change to the Gregory–Leibniz series or to its classical limit. No original Lean source or theorem statement has been changed by this erratum; the separately added paper-index adapter is supplementary. No new kernel run is claimed here.
 
 - [Corrected V1.5.3 LaTeX source](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_ERRATUM_CORRECTED.tex) — only the erroneous summation bound is changed.
 - [Original archived PDF](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_SCOPE_HARDENED_FINAL.pdf) and [original archived LaTeX](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_SCOPE_HARDENED_FINAL.tex) — preserved for release provenance. Read the archived PDF together with this erratum.

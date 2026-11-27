@@ -2,7 +2,7 @@
 
 ## A Machine-Checked Separation of Completion and Finite Attainment in the Gregory-Leibniz Construction of Pi
 
-> **Public erratum — 26 November 2026 (V1.5.3):** The Gregory–Leibniz partial-sum definition in the subsection *Classical π and its limit are granted* is corrected from an upper summation index of `n-1` to `n`, consistently with the nonempty-stage convention and existing recurrence. See [ERRATA_V1_5_3.md](ERRATA_V1_5_3.md) and the [corrected LaTeX source](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_ERRATUM_CORRECTED.tex). The erratum includes the original Lean definitions, exact rational and circumference recurrence proofs, and axiom-audit references. The archived PDF and original LaTeX remain unchanged; read the PDF together with the erratum.
+> **Public erratum — 26 November 2026 (V1.5.3):** The Gregory–Leibniz partial-sum definition in the subsection *Classical π and its limit are granted* is corrected from an upper summation index of `n-1` to `n`, consistently with the nonempty-stage convention and existing recurrence. See [ERRATA_V1_5_3.md](ERRATA_V1_5_3.md) and the [corrected LaTeX source](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_ERRATUM_CORRECTED.tex). The erratum includes the original Lean definitions, exact rational and circumference recurrence proofs, and axiom-audit references. A [supplementary Lean module using the corrected paper indexing](CLASSICAL_ADVERSARIAL_BRIDGE/GregoryPaperIndexErratumV153.lean) and its [axiom audit](CLASSICAL_ADVERSARIAL_BRIDGE/AuditGregoryPaperIndexErratumV153.lean) are provided (fresh compilation pending). The archived PDF and original LaTeX remain unchanged; read the PDF together with the erratum.
 
 ## Publication and DOI
 
@@ -52,7 +52,7 @@ Formal inventory:
 
 - 62 finite-core Lean modules
 - 8 classical adversarial Lean modules
-- 70 Lean modules total
+- 70 Lean modules in the archived release (excluding the supplementary erratum adapter and audit)
 - NPi is not used
 
 Final TeX SHA-256:
