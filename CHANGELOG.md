@@ -102,3 +102,8 @@ chain before the V1.5.3 additions.
 Earlier frozen checkpoints remain preserved in the project's
 `FROZEN_CHECKPOINTS` provenance chain. They are historical
 checkpoints, not the current canonical publication.
+
+
+## GitHub Actions verification — HARDPASS_V153_ORIGINAL_REPLAY_SCOPE
+
+The scoped replay completed successfully. See [permanent verification record](ORIGINAL_V153_REPLAY_VERIFICATION.md) and [execution logs](https://github.com/dammroze/operational-vs-semantic-equality/actions/runs/45921539130). The immutable V1.5.3 release: 70 Lean files (62 finite, 8 classical), including 33 audit files. All 70 source hashes matched the historical manifest. This run is separate from the four-declaration erratum audit.

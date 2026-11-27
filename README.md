@@ -62,3 +62,8 @@ Final TeX SHA-256:
 Final PDF SHA-256:
 
     b62389205b3760a21a5d768aaa6eee27f41d26ba5f2eacdcdfb6da9acaf6986c
+
+
+## GitHub Actions verification — HARDPASS_V153_ORIGINAL_REPLAY_SCOPE
+
+The scoped replay completed successfully. See [permanent verification record](ORIGINAL_V153_REPLAY_VERIFICATION.md) and [execution logs](https://github.com/dammroze/operational-vs-semantic-equality/actions/runs/45921539130). The immutable V1.5.3 release: 70 Lean files (62 finite, 8 classical), including 33 audit files. All 70 source hashes matched the historical manifest. This run is separate from the four-declaration erratum audit.
