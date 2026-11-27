@@ -1,0 +1,270 @@
+name: V1.5.3 Original - full Lean replay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  original-replay:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout immutable public V1.5.3 release
+        uses: actions/checkout@v4
+        with:
+          ref: 9373fda26f404c741e195181555706898b0997b2
+          persist-credentials: false
+
+      - name: Replay all 70 archived Lean files and audit original queries
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          EVID="$RUNNER_TEMP/original-evidence"
+          WORK="$RUNNER_TEMP/original-lean"
+          ML="$RUNNER_TEMP/mathlib4"
+          mkdir -p "$EVID" "$WORK"
+          export EVID WORK
+          exec > >(tee "$EVID/run.log") 2>&1
+
+          cat > "$EVID/replay.py" <<'PY_REPLAY'
+          import collections
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import sys
+          
+          root = Path(os.environ["GITHUB_WORKSPACE"])
+          work = Path(os.environ["WORK"])
+          evid = Path(os.environ["EVID"])
+          mode = sys.argv[1]
+          planfile = evid / "plan.json"
+          
+          def sha(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          
+          def check(condition, message):
+              if not condition:
+                  raise RuntimeError(message)
+          
+          if mode == "prepare":
+              original = subprocess.check_output(
+                  ["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+              check(original == "9373fda26f404c741e195181555706898b0997b2", "wrong archival commit")
+              (evid / "repository-commit.txt").write_text(original + "\n")
+              manifest = {}
+              for line in (root / "SHA256SUMS.txt").read_text().splitlines():
+                  if not line.strip():
+                      continue
+                  h, rel = line.split(None, 1)
+                  rel = rel.strip().removeprefix("./")
+                  if rel.endswith(".lean"):
+                      check(rel not in manifest, "duplicate manifest entry: " + rel)
+                      manifest[rel] = h
+              dirs = ["PiQuasi", "CLASSICAL_ADVERSARIAL_BRIDGE"]
+              paths = [p for d in dirs for p in sorted((root / d).rglob("*.lean"))]
+              check(len(paths) == 70, "expected 70 archived Lean files")
+              check(set(manifest) == {p.relative_to(root).as_posix() for p in paths},
+                    "Lean source inventory differs from historical manifest")
+              modules = {}
+              counts = collections.Counter()
+              for p in paths:
+                  rel = p.relative_to(root).as_posix()
+                  check(sha(p) == manifest[rel], "source SHA256 mismatch: " + rel)
+                  finite = rel.startswith("PiQuasi/")
+                  layer = "finite" if finite else "classical"
+                  local = rel if finite else p.name
+                  name = local.removesuffix(".lean").replace("/", ".")
+                  check(name not in modules, "duplicate module: " + name)
+                  target = work / layer / local
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copyfile(p, target)
+                  source = p.read_text()
+                  imports = []
+                  for line in source.splitlines():
+                      m = re.match(r"^\s*(?:(?:public|private|meta)\s+)*import\s+(.+?)\s*$", line)
+                      if m:
+                          imports.extend(m.group(1).split("--", 1)[0].split())
+                  queries = re.findall(r"(?m)^\s*#print\s+axioms\s+([^\s]+)", source)
+                  is_audit = p.stem.startswith("Audit")
+                  if is_audit:
+                      check(bool(queries), "audit file has no recognized queries: " + rel)
+                  modules[name] = dict(layer=layer, local=local, original=rel,
+                                       imports=imports, queries=queries, is_audit=is_audit)
+                  counts[layer] += 1
+              check(counts == {"finite": 62, "classical": 8}, "wrong layer inventory")
+              check(sum(x["is_audit"] for x in modules.values()) == 33, "wrong audit inventory")
+          
+              order = []
+              visiting, done, mathlib = set(), set(), set()
+              def visit(name):
+                  if name in done:
+                      return
+                  check(name not in visiting, "import cycle: " + name)
+                  visiting.add(name)
+                  m = modules[name]
+                  for dep in m["imports"]:
+                      if dep in modules:
+                          check(m["layer"] != "finite" or modules[dep]["layer"] == "finite",
+                                "finite-to-classical import: " + dep)
+                          visit(dep)
+                      elif dep == "Mathlib" or dep.startswith("Mathlib."):
+                          check(m["layer"] == "classical", "Mathlib in finite source: " + name)
+                          mathlib.add(dep.replace(".", "/") + ".lean")
+                      elif dep.split(".")[0] in {"Init", "Lean", "Std"}:
+                          pass
+                      else:
+                          raise RuntimeError("unresolved local/external import: " + name + " -> " + dep)
+                  visiting.remove(name)
+                  done.add(name)
+                  order.append(name)
+          
+              for name in sorted(modules):
+                  visit(name)
+              planfile.write_text(json.dumps(
+                  dict(modules=modules, order=order, mathlib=sorted(mathlib)),
+                  indent=2, ensure_ascii=False) + "\n")
+              (evid / "mathlib-imports.txt").write_text("\n".join(sorted(mathlib)) + "\n")
+              (evid / "source-sha256.txt").write_text(
+                  "".join(f"{manifest[p]}  {p}\n" for p in sorted(manifest)))
+              shutil.copyfile(root / "SHA256SUMS.txt", evid / "original-SHA256SUMS.txt")
+              print("[AVANCO]=ARCHIVAL_SOURCE_HASHES_VERIFIED:70", flush=True)
+              sys.exit(0)
+          
+          check(mode in {"finite", "classical"}, "unknown mode")
+          plan = json.loads(planfile.read_text())
+          modules = plan["modules"]
+          selected = [name for name in plan["order"] if modules[name]["layer"] == mode]
+          environment = os.environ.copy()
+          if mode == "finite":
+              environment["LEAN_PATH"] = str(work / "finite")
+          else:
+              environment["LEAN_PATH"] = os.pathsep.join(
+                  [str(work / "classical"), str(work / "finite"), environment.get("LEAN_PATH", "")])
+          allowed = set() if mode == "finite" else {"propext", "Classical.choice", "Quot.sound"}
+          report_pattern = re.compile(
+              r"'([^']+)'\s+(?:does not depend on any axioms|depends on axioms:\s*\[([^\]]*)\])")
+          results = []
+          outdir = evid / mode
+          outdir.mkdir(exist_ok=True)
+          for index, name in enumerate(selected, 1):
+              m = modules[name]
+              cwd = work / mode
+              local = m["local"]
+              output = str(Path(local).with_suffix(".olean"))
+              command = ["lean", "-j", "1", "-o", output, local]
+              print(f"[ACTIVITY]={mode}:{index}/{len(selected)}:{name}", flush=True)
+              logpath = outdir / (name + ".log")
+              with logpath.open("w") as f:
+                  proc = subprocess.Popen(command, cwd=cwd, env=environment,
+                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                      text=True, encoding="utf-8", errors="replace")
+                  for line in proc.stdout:
+                      f.write(line)
+                      f.flush()
+                      print(line, end="", flush=True)
+                  rc = proc.wait()
+              check(rc == 0, "Lean compilation failed: " + name)
+              log = logpath.read_text()
+              check(not re.search(r"\bsorryAx\b|declaration uses ['\x60]sorry", log),
+                    "forbidden proof marker: " + name)
+              actual = report_pattern.findall(log)
+              # A query inside a namespace can be unqualified; Lean prints the full name.
+              # Match one report to each source query, preserving repeated queries.
+              unmatched = [a[0] for a in actual]
+              for q in m["queries"]:
+                  match = next((i for i, a in enumerate(unmatched)
+                                if a == q or a.endswith("." + q)), None)
+                  check(match is not None, "missing axiom report: " + name + ": " + q)
+                  unmatched.pop(match)
+              check(not unmatched, "unexpected axiom reports: " + name + ": " + str(unmatched))
+              for decl, deps in actual:
+                  aset = {a.strip() for a in deps.split(",") if a.strip()}
+                  check(aset <= allowed, f"unexpected axioms: {name}: {decl}: {sorted(aset-allowed)}")
+              check((cwd / output).is_file(), "missing compiled artifact: " + name)
+              results.append(dict(module=name, source=m["original"], audit_file=m["is_audit"],
+                                  queries=len(actual), olean_sha256=sha(cwd / output),
+                                  axiom_reports=[dict(declaration=d, axioms=[a.strip() for a in ds.split(",") if a.strip()]) for d,ds in actual]))
+              (outdir / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")
+              print(f"[AVANCO]={mode}:COMPILED_AND_AUDITED:{index}/{len(selected)}:{name}", flush=True)
+          print(f"[LAYER_COMPLETE]={mode}:{len(results)}", flush=True)
+          PY_REPLAY
+          python3 "$EVID/replay.py" prepare
+
+          echo "[ACTIVITY]=INSTALLING_PINNED_TOOLCHAIN"
+          cd "$RUNNER_TEMP"
+          test "$(uname -m)" = "arm64"
+          curl --fail --location --retry 3 \
+            https://github.com/leanprover/elan/releases/download/v4.4.0/elan-aarch64-apple-darwin.tar.gz \
+            -o elan.tar.gz
+          echo '27af24edeace839730e8c9119783f12d5f694327d4771605021ca09db1ab0a87  elan.tar.gz' | shasum -a 256 -c -
+          tar -xzf elan.tar.gz
+          ./elan-init -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          export ELAN_TOOLCHAIN="leanprover/lean4:v4.33.0-rc1"
+          elan toolchain install "$ELAN_TOOLCHAIN"
+
+          git clone --depth 1 --branch v4.33.0-rc1 https://github.com/leanprover-community/mathlib4.git "$ML"
+          cd "$ML"
+          test "$(git rev-parse HEAD)" = "79d0395a1825a6264ad5d269e35e60537518955e"
+          test "$(cat lean-toolchain)" = "$ELAN_TOOLCHAIN"
+          {
+            lean --version
+            lake --version
+            git rev-parse HEAD
+            uname -m
+          } | tee "$EVID/environment.txt"
+          cp lake-manifest.json "$EVID/mathlib-lake-manifest.json"
+          python3 "$EVID/replay.py" finite
+
+          cd "$ML"
+          modules=()
+          while IFS= read -r mod; do
+            if [[ -n "$mod" ]]; then modules+=("$mod"); fi
+          done < "$EVID/mathlib-imports.txt"
+          test "${#modules[@]}" -gt 0
+          lake exe cache get "${modules[@]}"
+          echo "[AVANCO]=CLASSICAL_DEPENDENCIES_READY"
+
+          lake env python3 "$EVID/replay.py" classical
+
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["EVID"])
+          a = json.loads((p / "finite/results.json").read_text())
+          b = json.loads((p / "classical/results.json").read_text())
+          assert len(a) == 62 and len(b) == 8
+          assert sum(x["audit_file"] for x in a+b) == 33
+          assert len({x["module"] for x in a+b}) == 70
+          assert all(not q["axioms"] for x in a for q in x["axiom_reports"])
+          assert all(set(q["axioms"]) <= {"propext", "Classical.choice", "Quot.sound"}
+                     for x in b for q in x["axiom_reports"])
+          finite = sum(x["queries"] for x in a)
+          classical = sum(x["queries"] for x in b)
+          assert finite > 0 and classical > 0
+          status = (
+              "[FINITE_FILES_REPLAYED]=62\n"
+              "[CLASSICAL_FILES_REPLAYED]=8\n"
+              "[AUDIT_FILES_REPLAYED]=33\n"
+              f"[FINITE_AXIOM_QUERIES]={finite}\n"
+              f"[CLASSICAL_AXIOM_QUERIES]={classical}\n"
+              "[FINAL_STATUS]=HARDPASS_V153_ORIGINAL_REPLAY_SCOPE\n")
+          (p / "status.txt").write_text(status)
+          print(status, end="")
+          PY
+
+      - name: Retain original public verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v153-original-replay-evidence
+          path: ${{ runner.temp }}/original-evidence/
+          if-no-files-found: warn
+          retention-days: 30
