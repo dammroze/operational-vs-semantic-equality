@@ -39,7 +39,176 @@ These are the recurrence relations already stated in the archived manuscript. Th
 
 The classical limit $\lim_{n\to\infty}P_n=\pi$ and $\lim_{n\to\infty}C_n=2r\pi$ are unchanged. The nonzero successive correction proves non-stabilisation of consecutive stages, not by itself non-attainment of the limit; the separate classical irrationality argument establishes non-attainment for finite rational Gregory stages.
 
-## 3. Scope and provenance
+## 3. Existing Lean proof of the corrected indexing
+
+The correction is supported by the original public V1.5.3 formal development, not by a newly introduced axiom or a new proof from a subsequent manuscript. The excerpts below reproduce the existing declarations verbatim (omitting their surrounding imports, namespace and section context). The linked complete modules are authoritative.
+
+### 3.1. Definition and correspondence
+
+Original source: [ClassicalEuclideanGregoryBridge.lean](https://github.com/dammroze/operational-vs-semantic-equality/blob/247e4dab47bd3c81f55d628368748d7a4314543b/CLASSICAL_ADVERSARIAL_BRIDGE/ClassicalEuclideanGregoryBridge.lean).
+
+```lean
+def leibnizPartialQ
+    (n : ℕ) :
+    ℚ :=
+
+  ∑ i ∈ Finset.range n,
+    (-1 : ℚ) ^ i /
+    (2 * (i : ℚ) + 1)
+
+
+def gregoryPartialQ
+    (n : ℕ) :
+    ℚ :=
+
+  4 * leibnizPartialQ n
+```
+
+`Finset.range k` contains the natural indices 0 through k−1. Therefore `gregoryPartialQ (n + 1)` is precisely the corrected paper stage $P_n$, with indices 0 through n. The empty implementation stage `gregoryPartialQ 0` is not paper stage $P_0$.
+
+### 3.2. Exact rational recurrence — existing Lean proof
+
+Original source: [ClassicalEuclideanGregoryStageBridge.lean](https://github.com/dammroze/operational-vs-semantic-equality/blob/247e4dab47bd3c81f55d628368748d7a4314543b/CLASSICAL_ADVERSARIAL_BRIDGE/ClassicalEuclideanGregoryStageBridge.lean).
+
+```lean
+def gregoryNextCorrectionQ
+    (n : ℕ) :
+    ℚ :=
+
+  ((-1 : ℚ) ^ (n + 1) * 4)
+  /
+  (2 * (n : ℚ) + 3)
+
+
+theorem gregory_next_correction_q_denominator_form
+    (n : ℕ) :
+
+    gregoryNextCorrectionQ n
+    =
+    (
+      (-1 : ℚ) ^ (n + 1) * 4
+    )
+    /
+    (
+      2 * ((n + 1 : ℕ) : ℚ) + 1
+    ) := by
+
+  unfold gregoryNextCorrectionQ
+
+  congr 1
+
+  push_cast
+
+  ring
+
+
+theorem gregory_partial_q_stage_recursion
+    (n : ℕ) :
+
+    gregoryPartialQ (n + 2)
+    =
+    gregoryPartialQ (n + 1)
+    +
+    gregoryNextCorrectionQ n := by
+
+  unfold gregoryPartialQ leibnizPartialQ
+
+  rw [
+    show n + 2 = (n + 1) + 1 by omega,
+    Finset.sum_range_succ
+  ]
+
+  rw [gregory_next_correction_q_denominator_form]
+
+  ring
+```
+
+Under the paper convention, the two arguments `n + 2` and `n + 1` are respectively $P_{n+1}$ and $P_n$. The proof uses `Finset.sum_range_succ` to add exactly the next term. Thus the original formal recurrence supports the corrected inclusive summation bound.
+
+### 3.3. Transfer to the real and circumference recurrences
+
+From the same original module:
+
+```lean
+theorem gregory_next_correction_q_cast
+    (n : ℕ) :
+
+    (gregoryNextCorrectionQ n : ℝ)
+    =
+    gregoryCorrectionR n := by
+
+  unfold
+    gregoryNextCorrectionQ
+    gregoryCorrectionR
+
+  push_cast
+
+  ring
+
+
+/- ============================================================
+   III. REAL GREGORY STAGE RECURSION
+   ============================================================ -/
+
+
+theorem gregory_partial_real_stage_recursion
+    (n : ℕ) :
+
+    gregoryPartialR (n + 2)
+    =
+    gregoryPartialR (n + 1)
+    +
+    gregoryCorrectionR n := by
+
+  unfold gregoryPartialR
+
+  rw [
+    ← gregory_next_correction_q_cast n
+  ]
+
+  exact_mod_cast
+    gregory_partial_q_stage_recursion n
+
+
+/- ============================================================
+   IV. CIRCUMFERENCE STAGE RECURSION
+   ============================================================ -/
+
+
+theorem finite_gregory_circumference_stage_recursion
+    (r : ℝ)
+    (n : ℕ) :
+
+    finiteGregoryCircumference r (n + 2)
+    =
+    finiteGregoryCircumference r (n + 1)
+    +
+    classicalCircumferenceCorrection r n := by
+
+  unfold
+    finiteGregoryCircumference
+    classicalCircumferenceCorrection
+
+  rw [gregory_partial_real_stage_recursion]
+
+  ring
+```
+
+### 3.4. Existing axiom audit
+
+The original [AuditClassicalEuclideanGregoryStageBridge.lean](https://github.com/dammroze/operational-vs-semantic-equality/blob/247e4dab47bd3c81f55d628368748d7a4314543b/CLASSICAL_ADVERSARIAL_BRIDGE/AuditClassicalEuclideanGregoryStageBridge.lean) contains the following relevant queries:
+
+```lean
+#print axioms PiQuasiClassicalBridge.gregory_next_correction_q_denominator_form
+#print axioms PiQuasiClassicalBridge.gregory_partial_q_stage_recursion
+#print axioms PiQuasiClassicalBridge.gregory_next_correction_q_cast
+#print axioms PiQuasiClassicalBridge.gregory_partial_real_stage_recursion
+#print axioms PiQuasiClassicalBridge.finite_gregory_circumference_stage_recursion
+```
+
+These commands belong to the classical Mathlib comparison layer. Run the complete original audit module in its original Lean/Mathlib environment with its transitive imports available; these documentation excerpts are not standalone compilation units. No new kernel execution or new axiom-audit result is claimed by this erratum update.
+
+## 4. Scope and provenance
 
 This is a correction of the mathematical notation in the public V1.5.3 manuscript, not a change to the Gregory–Leibniz series or to its classical limit. No Lean source or theorem statement has been changed by this erratum. No new kernel run is claimed here.
 

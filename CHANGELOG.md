@@ -10,6 +10,7 @@ not rewritten after promotion.
 
 - Corrected the upper bound of the displayed Gregory–Leibniz partial sum from `n-1` to `n` in the subsection *Classical π and its limit are granted*, in accordance with the existing nonempty-stage convention and recurrence.
 - Added [ERRATA_V1_5_3.md](ERRATA_V1_5_3.md) and a [corrected LaTeX copy](PAPER/OPERATIONAL_VS_SEMANTIC_EQUALITY_V1_5_3_ERRATUM_CORRECTED.tex).
+- Incorporated verbatim excerpts of the existing Lean definitions and recurrence proofs, with commit-pinned source links and the original axiom-audit queries, in the public erratum.
 - Preserved the archived V1.5.3 PDF, original LaTeX, DOI, release history, and all Lean sources. No new proof execution is claimed.
 
 ## [1.5.3] - Semantic
