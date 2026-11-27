@@ -1,0 +1,120 @@
+name: V1.5.3 Erratum - Lean audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  erratum:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout public V1.5.3 repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify corrected paper indexing and audit axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          EVID="$RUNNER_TEMP/erratum-evidence"
+          WORK="$RUNNER_TEMP/erratum-lean"
+          ML="$RUNNER_TEMP/mathlib4"
+          mkdir -p "$EVID" "$WORK"
+          export EVID WORK
+          exec > >(tee "$EVID/run.log") 2>&1
+
+          echo "[AVANCO]=PUBLIC_SOURCE_CHECKOUT"
+          git rev-parse HEAD | tee "$EVID/repository-commit.txt"
+          src="$GITHUB_WORKSPACE/CLASSICAL_ADVERSARIAL_BRIDGE"
+          for name in ClassicalEuclideanGregoryBridge ClassicalEuclideanTraversalStep ClassicalEuclideanGregoryStageBridge GregoryPaperIndexErratumV153 AuditGregoryPaperIndexErratumV153; do
+            cp "$src/$name.lean" "$WORK/"
+          done
+          (
+            cd "$WORK"
+            shasum -a 256 ./*.lean
+          ) | tee "$EVID/source-sha256.txt"
+
+          echo "[ACTIVITY]=INSTALLING_PINNED_TOOLCHAIN"
+          cd "$RUNNER_TEMP"
+          test "$(uname -m)" = "arm64"
+          curl --fail --location --retry 3 \
+            https://github.com/leanprover/elan/releases/download/v4.4.0/elan-aarch64-apple-darwin.tar.gz \
+            -o elan.tar.gz
+          echo '27af24edeace839730e8c9119783f12d5f694327d4771605021ca09db1ab0a87  elan.tar.gz' | shasum -a 256 -c -
+          tar -xzf elan.tar.gz
+          ./elan-init -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          export ELAN_TOOLCHAIN="leanprover/lean4:v4.33.0-rc1"
+          elan toolchain install "$ELAN_TOOLCHAIN"
+
+          git clone --depth 1 --branch v4.33.0-rc1 https://github.com/leanprover-community/mathlib4.git "$ML"
+          cd "$ML"
+          test "$(git rev-parse HEAD)" = "79d0395a1825a6264ad5d269e35e60537518955e"
+          test "$(cat lean-toolchain)" = "$ELAN_TOOLCHAIN"
+          {
+            lean --version
+            lake --version
+            git rev-parse HEAD
+            uname -m
+          } | tee "$EVID/environment.txt"
+          cp lake-manifest.json "$EVID/mathlib-lake-manifest.json"
+
+          lake exe cache get \
+            Mathlib/Analysis/Real/Pi/Leibniz.lean \
+            Mathlib/Analysis/Real/Pi/Irrational.lean \
+            Mathlib/Analysis/Real/Pi/Bounds.lean \
+            Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean \
+            Mathlib/Tactic.lean
+          echo "[AVANCO]=DEPENDENCIES_READY"
+
+          lake env bash -c '
+            set -euo pipefail
+            export LEAN_PATH="$WORK:$LEAN_PATH"
+            cd "$WORK"
+            for name in ClassicalEuclideanGregoryBridge ClassicalEuclideanTraversalStep ClassicalEuclideanGregoryStageBridge GregoryPaperIndexErratumV153; do
+              lean -j 1 -o "$name.olean" "$name.lean" 2>&1 | tee "$EVID/$name.log"
+              echo "[AVANCO]=COMPILED:$name"
+            done
+            lean -j 1 AuditGregoryPaperIndexErratumV153.lean 2>&1 | tee "$EVID/axioms.log"
+            shasum -a 256 ./*.olean > "$EVID/olean-sha256.txt"
+          '
+
+          python3 - <<'PY'
+          import pathlib, os, re
+          p = pathlib.Path(os.environ["EVID"])
+          expected = {
+              "PiQuasiClassicalBridge.paper_gregory_q_inclusive_sum",
+              "PiQuasiClassicalBridge.paper_gregory_q_stage_recursion",
+              "PiQuasiClassicalBridge.paper_gregory_q_explicit_recursion",
+              "PiQuasiClassicalBridge.paper_gregory_circumference_stage_recursion",
+          }
+          allowed = {"propext", "Classical.choice", "Quot.sound"}
+          log = (p / "axioms.log").read_text()
+          reports = re.findall(r"'([^']+)'\s+(does not depend on any axioms|depends on axioms:\s*\[([^\]]*)\])", log)
+          if len(reports) != 4 or {r[0] for r in reports} != expected:
+              raise SystemExit("BLOCKED: expected four exact axiom reports")
+          for name, _, deps in reports:
+              actual = {a.strip() for a in deps.split(",") if a.strip()}
+              if not actual <= allowed:
+                  raise SystemExit(f"BLOCKED: {name}: unexpected axioms {actual - allowed}")
+          for f in p.glob("*.log"):
+              if re.search(r"declaration uses ['\x60]sorry|sorryAx", f.read_text()):
+                  raise SystemExit(f"BLOCKED: forbidden proof marker in {f.name}")
+          result = "[KERNEL_AUDIT_CLEAN]=4\n[FINAL_STATUS]=HARDPASS_V153_ERRATUM_SCOPE\n"
+          (p / "status.txt").write_text(result)
+          print(result, end="")
+          PY
+
+      - name: Retain public erratum verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v153-erratum-evidence
+          path: ${{ runner.temp }}/erratum-evidence/
+          if-no-files-found: warn
+          retention-days: 30
